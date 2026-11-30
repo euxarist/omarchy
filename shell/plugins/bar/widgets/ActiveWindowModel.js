@@ -114,8 +114,17 @@ function labelText(mode, appName, windowTitle) {
   return app || title
 }
 
+// Hyprland leaves focus on a special workspace's window after the workspace is
+// toggled away, so the window still reports as active while nothing shows it.
+function onHiddenSpecial(workspaceName, shownSpecialNames) {
+  var name = String(workspaceName || "")
+  if (name.indexOf("special:") !== 0) return false
+  return (shownSpecialNames || []).indexOf(name) === -1
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    onHiddenSpecial: onHiddenSpecial,
     cleanAppId: cleanAppId,
     formatFallbackName: formatFallbackName,
     appNameFromEntry: appNameFromEntry,

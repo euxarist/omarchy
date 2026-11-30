@@ -55,4 +55,11 @@ assertEqual(model.labelText('both', 'Visual Studio Code', 'ActiveWindow.qml - om
 assertEqual(model.labelText('both', 'Files', 'Files'), 'Files', 'both mode avoids repeating identical app and title')
 assertEqual(model.labelText('appName', '', 'Only Title Available'), 'Only Title Available', 'fallback to title when appName is empty')
 assertEqual(model.labelText('title', 'Only App Available', ''), 'Only App Available', 'fallback to app when title is empty')
+
+// onHiddenSpecial
+assertEqual(model.onHiddenSpecial('special:qconsole', []), true, 'window on a closed special workspace is hidden')
+assertEqual(model.onHiddenSpecial('special:qconsole', ['special:qconsole']), false, 'window on the open special workspace shows')
+assertEqual(model.onHiddenSpecial('special:qconsole', ['special:scratchpad']), true, 'another open special workspace does not show it')
+assertEqual(model.onHiddenSpecial('2', []), false, 'window on a regular workspace shows')
+assertEqual(model.onHiddenSpecial('', []), false, 'unknown workspace shows')
 JS

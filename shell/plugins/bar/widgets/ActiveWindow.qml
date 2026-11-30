@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -9,7 +10,26 @@ BarWidget {
   id: root
   moduleName: "omarchy.active-window"
 
-  readonly property var toplevel: ToplevelManager.activeToplevel
+  readonly property var activeToplevel: ToplevelManager.activeToplevel
+  readonly property string activeWorkspaceName: {
+    var all = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < all.length; i++) {
+      if (all[i] && all[i].wayland === activeToplevel)
+        return all[i].workspace ? String(all[i].workspace.name || "") : ""
+    }
+    return ""
+  }
+  readonly property var shownSpecialNames: {
+    var monitors = Hyprland.monitors ? Hyprland.monitors.values : []
+    var out = []
+    for (var i = 0; i < monitors.length; i++) {
+      var ipc = monitors[i] ? monitors[i].lastIpcObject : null
+      var special = ipc ? ipc.specialWorkspace : null
+      if (special && special.name) out.push(String(special.name))
+    }
+    return out
+  }
+  readonly property var toplevel: ActiveWindowModel.onHiddenSpecial(activeWorkspaceName, shownSpecialNames) ? null : activeToplevel
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse
 
   readonly property var terminalEntries: {
