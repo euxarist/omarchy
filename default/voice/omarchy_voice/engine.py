@@ -2069,7 +2069,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
     with ModelHold(endpoint):
-      client = VoiceAPIClient(endpoint)
+      client = VoiceAPIClient(endpoint, stt_endpoint=str(_load_voice_config().get("stt_endpoint") or ""))
       brain = None
       try:
         client.connect()
