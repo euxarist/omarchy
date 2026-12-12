@@ -646,6 +646,41 @@ try:
       pass
   assert cli.is_speech(b"\x01\x02" * 512) is True
   cli.close()
+
+  # stt_endpoint sends transcription, and only transcription, to a second server, without the voice server's key.
+  stt_seen = []
+  class StubSttHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, fmt, *args): pass
+    def do_POST(self):
+      n = int(self.headers.get("Content-Length") or 0)
+      self.rfile.read(n)
+      stt_seen.append((self.path, self.headers.get("Authorization")))
+      body = b'{"text": "from the dictation engine"}'
+      self.send_response(200)
+      self.send_header("Content-Length", str(len(body)))
+      self.end_headers()
+      self.wfile.write(body)
+  stt_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubSttHandler)
+  threading.Thread(target=stt_srv.serve_forever, daemon=True).start()
+  try:
+    split_cli = VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"),
+                               stt_endpoint=f"http://127.0.0.1:{stt_srv.server_address[1]}")
+    split_cli.connect()
+    assert split_cli.transcribe(b"\x01\x02" * 32) == "from the dictation engine"
+    pcm_out, _ = split_cli.synthesize("Hello world")
+    assert len(pcm_out) == 32
+    assert stt_seen == [("/v1/audio/transcriptions?sample_rate=16000", None)], stt_seen
+    split_cli.close()
+  finally:
+    stt_srv.shutdown()
+    stt_srv.server_close()
+  try:
+    VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"),
+                   stt_endpoint="http://example.com:8178")
+    raise AssertionError("a non-loopback stt_endpoint must be refused")
+  except ValueError:
+    pass
 finally:
   srv.shutdown()
   srv.server_close()

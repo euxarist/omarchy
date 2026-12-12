@@ -310,21 +310,34 @@ class _KeepAliveChannel:
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 
+def _api_root(url: str) -> str:
+  """A server's base URL without the /v1 the request paths already carry."""
+  root = url.rstrip("/")
+  return root[:-3] if root.endswith("/v1") else root
+
+
 class VoiceAPIClient:
   """Authenticated HTTP client for an omarchy-local-ai voice server.
 
   Uses independent channels for VAD/turn, STT, and TTS so barge-in never waits
   on a cancelled synthesis request.
+
+  stt_endpoint sends transcription to another loopback server that takes the
+  same raw-PCM request, such as a dictation engine already running on the GPU.
+  It gets no API key: the voice server's key is never sent to a second server.
   """
 
-  def __init__(self, endpoint: VoiceEndpoint) -> None:
+  def __init__(self, endpoint: VoiceEndpoint, stt_endpoint: str = "") -> None:
     self.endpoint = endpoint
-    root = endpoint.endpoint.rstrip("/")
-    if root.endswith("/v1"):
-      root = root[:-3]
+    root = _api_root(endpoint.endpoint)
     # Keep VAD/turn timeout short (<1.5s) so shutdown cleanup always finishes well before stop_session's SIGKILL deadline.
     self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=1.5)
-    self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
+    if stt_endpoint:
+      if not _is_safe_local_endpoint(stt_endpoint.rstrip("/")):
+        raise ValueError(f"stt_endpoint must be a loopback http URL with a port: {stt_endpoint!r}")
+      self._stt_chan = _KeepAliveChannel(_api_root(stt_endpoint), "", timeout=30.0)
+    else:
+      self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._tts_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._session_id = uuid.uuid4().hex[:12]
     self._has_vad = False
@@ -352,7 +365,8 @@ class VoiceAPIClient:
 
   def connect(self) -> dict:
     """Verify server auth & discover optional VAD/turn capabilities."""
-    status, _, data = self._stt_chan.request("GET", "/props")
+    # The TTS channel always reaches the voice server; STT may go to stt_endpoint.
+    status, _, data = self._tts_chan.request("GET", "/props")
     if status in (401, 403):
       raise RuntimeError(f"Voice server rejected authentication ({status})")
     if status != 200:

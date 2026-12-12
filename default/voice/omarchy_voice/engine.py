@@ -1441,7 +1441,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   try:
     endpoint = ensure_voice_model_running()
     with ModelHold(endpoint):
-      client = VoiceAPIClient(endpoint)
+      client = VoiceAPIClient(endpoint, stt_endpoint=str(_load_voice_config().get("stt_endpoint") or ""))
       try:
         client.connect()
         if is_session_locked():
